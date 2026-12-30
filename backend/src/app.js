@@ -13,14 +13,25 @@ import appointmentRoutes from './routes/appointment.routes.js';
 const app = express();
 
 app.use(helmet());
-const allowedOrigins = [env.FRONTEND_URL];
+
+const normalizeOrigin = (url = '') => url.trim().replace(/\/+$/, '');
+const configuredOrigins = env.FRONTEND_URL.split(',').map(normalizeOrigin).filter(Boolean);
 if (env.NODE_ENV !== 'production') {
-  allowedOrigins.push('http://127.0.0.1:5173', 'http://localhost:5173');
+  configuredOrigins.push('http://127.0.0.1:5173', 'http://localhost:5173');
 }
 
 app.use(
   cors({
-    origin: allowedOrigins,
+    origin(origin, callback) {
+      if (!origin) return callback(null, true);
+      const cleanOrigin = normalizeOrigin(origin);
+      const isConfigured = configuredOrigins.includes(cleanOrigin);
+      const isVercelDomain = /^https:\/\/[a-z0-9-]+\.vercel\.app$/i.test(cleanOrigin);
+      if (isConfigured || isVercelDomain) {
+        return callback(null, true);
+      }
+      return callback(new Error(`CORS blocked for origin: ${cleanOrigin}`));
+    },
     credentials: true,
   })
 );
